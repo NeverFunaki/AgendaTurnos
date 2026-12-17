@@ -1,0 +1,136 @@
+name: CI-CD AgendaTurnos
+
+# DISPARADORES
+#  - push: cualquier rama (en main además habilita el deploy)
+#  - pull_request: valida build y test antes de integrar a main
+on:
+  push:
+  pull_request:
+    branches: [main]
+
+# Mínimo privilegio: el workflow solo necesita leer el repositorio
+permissions:
+  contents: read
+
+env:
+  TAG: ${{ github.sha }}   # etiqueta de la imagen = commit evaluado
+
+jobs:
+  # JOB 1 - BUILD: comprueba que la imagen se puede construir
+  build:
+    name: Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v7
+
+      - name: Validar la configuración de Compose
+        run: docker compose config --quiet
+
+      - name: Construir la imagen Docker
+        run: docker build -t agendaturnos:$TAG .
+
+      # Cada job corre en una máquina distinta: la imagen se guarda como
+      # artefacto para que test y deploy usen exactamente la misma
+      - name: Exportar la imagen
+        run: docker save agendaturnos:$TAG -o imagen.tar
+
+      - name: Publicar el artefacto
+        uses: actions/upload-artifact@v7
+        with:
+          name: imagen
+          path: imagen.tar
+          retention-days: 1
+
+  # JOB 2 - TEST: valida contenido y rutas sobre la imagen construida
+  test:
+    name: Test
+    needs: build            # DEPENDENCIA: si build falla, test no se ejecuta
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v7
+
+      - name: Comprobar archivos y contenido obligatorio
+        run: |
+          for f in index.html styles.css verificacion.html; do
+            test -s "src/$f" || { echo "Falta src/$f"; exit 1; }
+          done
+          # grep devuelve código 1 si no encuentra el texto y detiene el job
+          grep -q "Especialidades" src/index.html
+          grep -q "Horarios disponibles" src/index.html
+          grep -q "Solicitud de hora" src/index.html
+          grep -q "Estado del servicio" src/index.html
+          grep -q "ESTADO: OPERATIVO" src/verificacion.html
+
+      - name: Descargar la imagen
+        uses: actions/download-artifact@v8
+        with:
+          name: imagen
+
+      - name: Cargar la imagen
+        run: docker load -i imagen.tar
+
+      - name: Levantar un contenedor de prueba
+        run: |
+          docker run -d --name prueba -p 8080:80 agendaturnos:$TAG
+          # Reintenta hasta que Nginx acepte conexiones
+          curl --retry 10 --retry-delay 1 --retry-all-errors -fsS -o /dev/null http://localhost:8080/
+
+      - name: Probar verificacion.html
+        run: |
+          curl -fsS http://localhost:8080/verificacion.html | grep "ESTADO: OPERATIVO"
+
+      - name: Comprobar que una ruta inexistente responde 404
+        run: |
+          codigo=$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/no-existe)
+          echo "Código obtenido: $codigo"
+          test "$codigo" = "404"
+
+      - name: Mostrar logs y eliminar el contenedor
+        if: always()        # se ejecuta aunque una prueba falle
+        run: |
+          docker logs prueba || true
+          docker rm -f prueba || true
+
+  # JOB 3 - DEPLOY: despliegue simulado en el propio runner
+  deploy:
+    name: Deploy simulado
+    needs: test             # DEPENDENCIA: requiere pruebas aprobadas
+    # CONDICIÓN: solo ante push a main (nunca en pull request ni en otras ramas)
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout del código
+        uses: actions/checkout@v7
+
+      - name: Descargar la imagen aprobada
+        uses: actions/download-artifact@v8
+        with:
+          name: imagen
+
+      - name: Cargar la imagen
+        run: docker load -i imagen.tar
+
+      - name: Desplegar con Docker Compose
+        # --no-build: despliega la imagen probada, sin reconstruirla
+        # --wait: espera a que el healthcheck quede en estado healthy
+        run: docker compose up -d --no-build --wait --wait-timeout 60
+
+      - name: Comprobar el estado del servicio
+        run: docker compose ps
+
+      - name: Consultar la ruta de verificación
+        run: |
+          curl -fsS -i http://localhost:8080/verificacion.html | tee respuesta.txt
+          grep -q "ESTADO: OPERATIVO" respuesta.txt
+
+      - name: Registrar logs y métricas del despliegue
+        if: always()
+        run: |
+          docker compose logs --no-color
+          docker stats --no-stream
+
+      - name: Finalizar limpiamente los contenedores
+        if: always()
+        run: docker compose down --remove-orphans

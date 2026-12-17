@@ -1,0 +1,63 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>AgendaTurnos | Horas médicas</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <header>
+    <h1>AgendaTurnos</h1>
+    <p>Información y solicitud de horas médicas en centros de atención ambulatoria.</p>
+  </header>
+  <main>
+    <section id="estado">
+      <h2>Estado del servicio</h2>
+      <p class="ok">Servicio disponible (entorno de desarrollo simulado)</p>
+      <p><a href="verificacion.html">Ver página de verificación</a></p>
+    </section>
+
+    <section id="especialidades">
+      <h2>Especialidades</h2>
+      <ul>
+        <li>Medicina general</li>
+        <li>Pediatría</li>
+        <li>Kinesiología</li>
+        <li>Nutrición</li>
+      </ul>
+    </section>
+
+    <section id="horarios">
+      <h2>Horarios disponibles (simulados)</h2>
+      <table>
+        <tr><th>Especialidad</th><th>Día</th><th>Horas</th></tr>
+        <tr><td>Medicina general</td><td>Lunes</td><td>09:00, 09:30, 11:00</td></tr>
+        <tr><td>Pediatría</td><td>Martes</td><td>10:00, 12:30</td></tr>
+        <tr><td>Kinesiología</td><td>Miércoles</td><td>15:00, 16:00</td></tr>
+        <tr><td>Nutrición</td><td>Jueves</td><td>08:30, 17:00</td></tr>
+      </table>
+    </section>
+
+    <section id="solicitud">
+      <h2>Solicitud de hora</h2>
+      <p>Formulario de demostración: no envía ni almacena datos.</p>
+      <form>
+        <label>Nombre <input type="text" autocomplete="off"></label>
+        <label>Especialidad
+          <select>
+            <option>Medicina general</option>
+            <option>Pediatría</option>
+            <option>Kinesiología</option>
+            <option>Nutrición</option>
+          </select>
+        </label>
+        <label>Fecha preferida <input type="date"></label>
+        <button type="button" disabled>Solicitar hora (no funcional)</button>
+      </form>
+    </section>
+  </main>
+  <footer>AgendaTurnos · Proyecto académico DevOps</footer>
+</body>
+</html>

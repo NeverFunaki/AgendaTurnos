@@ -1,0 +1,9 @@
+services:
+  web:
+    build: .
+    # El pipeline define TAG con el SHA del commit; en local queda "local"
+    image: agendaturnos:${TAG:-local}
+    container_name: agendaturnos-web
+    ports:
+      - "8080:80"
+    restart: unless-stopped
